@@ -73,8 +73,7 @@ create policy "bp avatars update own" on storage.objects for update to authentic
 create policy "bp avatars delete own" on storage.objects for delete to authenticated
   using (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid())::text);
 
--- 6. Accept any video format from phones (iPhone, Android, WebM)
-update storage.buckets set allowed_mime_types = array['video/*'] where id = 'videos';
+-- Video objects are stored in Cloudflare R2; no Supabase 'videos' bucket is created or modified.
 
 -- 7. Faster saved lists
 create index if not exists bp_saves_user_idx on public.bp_saves (user_id, created_at desc);
@@ -310,7 +309,7 @@ drop policy if exists "bp admin delete files" on storage.objects;
 create policy "admin delete video" on public.bp_videos for delete to authenticated using (public.bp_is_admin());
 create policy "admin delete comment" on public.bp_comments for delete to authenticated using (public.bp_is_admin());
 create policy "bp admin delete files" on storage.objects for delete to authenticated
-  using (bucket_id in ('videos','media','avatars') and public.bp_is_admin());
+  using (bucket_id in ('media','avatars') and public.bp_is_admin());
 
 drop policy if exists "own video insert" on public.bp_videos;
 create policy "own video insert" on public.bp_videos for insert to authenticated with check (user_id = (select auth.uid()) and public.bp_ok());
@@ -362,8 +361,7 @@ insert into public.bp_admins (user_id)
 select id from auth.users where lower(email) = lower('olatunbosunabi4@gmail.com')
 on conflict do nothing;
 
--- To allow bigger videos (paid plan; also raise Storage > Settings > upload limit):
---   update storage.buckets set file_size_limit = 524288000 where id = 'videos';
+-- Video upload size and storage are managed by Cloudflare R2 and its Worker, not Supabase Storage.
 
 -- 12. Downloads: creators can allow or block downloads of a post (default: allowed)
 alter table public.bp_videos add column if not exists allow_download boolean not null default true;
@@ -524,7 +522,7 @@ create policy "bp sounds delete own" on storage.objects for delete to authentica
   using (bucket_id = 'sounds' and (storage.foldername(name))[1] = (select auth.uid())::text);
 drop policy if exists "bp admin delete files" on storage.objects;
 create policy "bp admin delete files" on storage.objects for delete to authenticated
-  using (bucket_id in ('videos','media','avatars','sounds') and public.bp_is_admin());
+  using (bucket_id in ('media','avatars','sounds') and public.bp_is_admin());
 
 -- 15. Original sounds: a video's own sound can be shared as an MP3 that others can use
 alter table public.bp_videos add column if not exists sound_id uuid references public.bp_sounds(id) on delete set null;
