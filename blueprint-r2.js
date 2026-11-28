@@ -4,7 +4,7 @@
   const base = String(C.mediaApi || window.BLUEPRINT_MEDIA_API || "").replace(/\/$/, "");
   if (!base) return; // Keep the existing Supabase Storage behavior until the Worker URL is configured.
 
-  const allowed = new Set(["videos", "media", "avatars", "sounds", "ads"]);
+  const allowed = new Set(["videos"]);
   const partSize = 8 * 1024 * 1024;
   const encodeKey = key => String(key).split("/").map(encodeURIComponent).join("/");
   const url = (bucket, key) => base + "/media/" + encodeURIComponent(bucket) + "/" + encodeKey(key);
