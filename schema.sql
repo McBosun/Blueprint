@@ -98,13 +98,6 @@ end $$;
 create trigger bp_on_auth_user_created after insert on auth.users
 for each row execute function public.bp_handle_new_user();
 
--- Video storage (50 MB per file fits the free plan; raise it on a paid plan)
-insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('videos', 'videos', true, 52428800, array['video/mp4','video/webm','video/quicktime'])
-on conflict (id) do nothing;
 
-create policy "bp videos public read" on storage.objects for select using (bucket_id = 'videos');
-create policy "bp videos upload own folder" on storage.objects for insert to authenticated
-  with check (bucket_id = 'videos' and (storage.foldername(name))[1] = (select auth.uid())::text);
-create policy "bp videos delete own" on storage.objects for delete to authenticated
-  using (bucket_id = 'videos' and (storage.foldername(name))[1] = (select auth.uid())::text);
+-- Video files are stored in Cloudflare R2, not Supabase Storage.
+-- public.bp_videos.video_path stores the R2 object key.
