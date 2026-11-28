@@ -161,8 +161,12 @@ export default {
         const size = Number(request.headers.get("Content-Length") || 0);
         if (!allowedType(bucket, type)) return json({ error: "This file type is not allowed for this media category." }, 415, origin);
         if (size && size > LIMITS[bucket]) return json({ error: "File exceeds the configured size limit for this category." }, 413, origin);
-        const result = await env.MEDIA.put(objectKey(bucket, key), request.body, { httpMetadata: { contentType: type, cacheControl: "public, max-age=3600" } });
-        return json({ ok: true, key, etag: result.httpEtag }, 200, origin);
+        const fullKey = objectKey(bucket, key);
+        const result = await env.MEDIA.put(fullKey, request.body, { httpMetadata: { contentType: type, cacheControl: "public, max-age=3600" } });
+        const stored = await env.MEDIA.head(fullKey);
+        console.log(JSON.stringify({ event: "r2_upload_verified", bucket, key: fullKey, requestedBytes: size || null, storedBytes: stored ? stored.size : null, etag: stored ? stored.httpEtag : result.httpEtag, verified: !!stored }));
+        if (!stored) return json({ error: "R2 did not confirm the uploaded object. The post was not saved." }, 500, origin);
+        return json({ ok: true, key, etag: stored.httpEtag, size: stored.size, verified: true }, 200, origin);
       }
 
       if (request.method === "POST" && url.pathname === "/multipart") {
