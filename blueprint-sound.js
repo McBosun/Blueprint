@@ -23,6 +23,32 @@
   const covered = () => document.querySelector('#live.on,#vw.on,#op.on,#dm.on,#up.on,#cs.on,#spg.on,#vedt.on,#au.on');
   const feedOn = () => feed.classList.contains('on') && !document.hidden && !covered();
 
+  // Keep the device display awake while any Blueprint video is actively playing.
+  // Browsers without Screen Wake Lock support continue with their normal timeout.
+  let screenLock = null, screenLockRequest = null;
+  async function syncScreenLock() {
+    const playing = !document.hidden && [...document.querySelectorAll('video')].some(v => !v.paused && !v.ended && v.readyState >= 2);
+    if (!playing) {
+      if (screenLock) {
+        const old = screenLock; screenLock = null;
+        try { await old.release(); } catch (e) {}
+      }
+      return;
+    }
+    if (!('wakeLock' in navigator) || screenLock || screenLockRequest) return;
+    screenLockRequest = navigator.wakeLock.request('screen').then(async lock => {
+      screenLock = lock;
+      lock.addEventListener('release', () => { if (screenLock === lock) screenLock = null; });
+      const stillPlaying = !document.hidden && [...document.querySelectorAll('video')].some(v => !v.paused && !v.ended && v.readyState >= 2);
+      if (!stillPlaying && screenLock === lock) {
+        screenLock = null;
+        try { await lock.release(); } catch (e) {}
+      }
+    }).catch(() => {}).finally(() => { screenLockRequest = null; });
+  }
+  ['playing', 'pause', 'ended', 'emptied'].forEach(ev => document.addEventListener(ev, syncScreenLock, true));
+  document.addEventListener('visibilitychange', syncScreenLock);
+
   function sync() {
     const posts = [...feed.querySelectorAll('.post')], cur = feedOn() ? current() : null, ci = cur ? posts.indexOf(cur) : -1, slot = slotOf(cur);
     posts.forEach(p => p.classList.toggle('cur', p === cur));
