@@ -212,3 +212,5 @@ export default {
     }
   }
 };
+
+// Deployment trigger: ensure Cloudflare rebuilds the verified R2 upload handler.
