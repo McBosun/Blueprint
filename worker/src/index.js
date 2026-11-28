@@ -34,7 +34,10 @@ function allowedType(bucket, type) {
 async function authenticate(request, env) {
   const token = request.headers.get("Authorization") || "";
   if (!token.startsWith("Bearer ")) return null;
-  const r = await fetch(env.SUPABASE_URL.replace(/\/$/, "") + "/auth/v1/user", {
+  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
+    throw new Error("Cloudflare Worker configuration is incomplete: add SUPABASE_URL and SUPABASE_ANON_KEY as Worker secrets or variables.");
+  }
+  const r = await fetch(String(env.SUPABASE_URL).replace(/\/$/, "") + "/auth/v1/user", {
     headers: { Authorization: token, apikey: env.SUPABASE_ANON_KEY }
   });
   if (!r.ok) return null;
@@ -43,7 +46,8 @@ async function authenticate(request, env) {
 }
 async function isAdmin(request, env) {
   const authorization = request.headers.get("Authorization") || "";
-  const r = await fetch(env.SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/rpc/bp_is_admin", {
+  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return false;
+  const r = await fetch(String(env.SUPABASE_URL).replace(/\/$/, "") + "/rest/v1/rpc/bp_is_admin", {
     method: "POST",
     headers: { Authorization: authorization, apikey: env.SUPABASE_ANON_KEY, "Content-Type": "application/json" },
     body: "{}"
