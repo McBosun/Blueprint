@@ -191,9 +191,15 @@ export default {
       if (request.method === "POST" && url.pathname === "/multipart/complete") {
         const body = await request.json();
         if (!body.uploadId || !Array.isArray(body.parts) || !body.parts.length) return json({ error: "Missing multipart upload details." }, 400, origin);
-        const upload = env.MEDIA.resumeMultipartUpload(objectKey(bucket, key), body.uploadId);
+        const fullKey = objectKey(bucket, key);
+        const upload = env.MEDIA.resumeMultipartUpload(fullKey, body.uploadId);
         const result = await upload.complete(body.parts.map(p => ({ partNumber: Number(p.partNumber), etag: p.etag })));
-        return json({ ok: true, key, etag: result.httpEtag }, 200, origin);
+        const stored = await env.MEDIA.head(fullKey);
+        const contentType = stored && stored.httpMetadata ? stored.httpMetadata.contentType : null;
+        const verified = !!stored && (!bucket.startsWith("video") || (contentType || "").startsWith("video/"));
+        console.log(JSON.stringify({ event: "r2_multipart_upload_verified", bucket, key: fullKey, storedBytes: stored ? stored.size : null, contentType, etag: stored ? stored.httpEtag : result.httpEtag, verified }));
+        if (!verified) return json({ error: "R2 did not confirm the completed upload or its video content type. The post was not saved." }, 500, origin);
+        return json({ ok: true, key, etag: stored.httpEtag, size: stored.size, contentType, verified: true }, 200, origin);
       }
 
       if (request.method === "DELETE" && url.pathname === "/multipart") {
