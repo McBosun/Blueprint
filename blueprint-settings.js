@@ -21,7 +21,7 @@
 <details class='sgrp'><summary>Playback and wellbeing</summary><div id='sg2'></div></details>
 <details class='sgrp'><summary>Account and help</summary><div id='sg3'></div></details>
 <div id='ver' style='font-size:11px;color:var(--mut);padding:6px 2px'></div></div></div>`);
-  const VERSION = '20261101b', page = (document.querySelector('meta[name="bp-version"]') || {}).content || 'old';
+  const VERSION = '20261106a', page = (document.querySelector('meta[name="bp-version"]') || {}).content || 'old';
   document.getElementById('ver').innerHTML = 'Version ' + VERSION + (page === VERSION ? '' : " <b style='color:#e5484d'>Your phone is showing an old copy of the page. Close the tab, clear website data, and reopen.</b>");
   document.getElementById('setbtn').onclick = () => {
     const p = document.getElementById('setpanel'); p.hidden = !p.hidden;
@@ -56,10 +56,7 @@
     const base = (p.t || 'blueprint').replace(/[^\w-]+/g, '_').slice(0, 40);
     const files = (p.files || []).filter(([bk, path]) => bk === 'videos' || /\.(jpe?g|png|webp)$/i.test(path));
     if (!files.length) return BP.note('Nothing to download here.');
-    files.forEach(([bk, path], i) => setTimeout(() => {
-      const url = BP.sb.storage.from(bk).getPublicUrl(path, { download: base + (files.length > 1 ? '-' + (i + 1) : '') + '.' + path.split('.').pop() }).data.publicUrl;
-      const a = document.createElement('a'); a.href = url; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
-    }, i * 900));
+    files.forEach(([bk, path], i) => setTimeout(() => BPStore.download(bk, path, base + (files.length > 1 ? '-' + (i + 1) : '') + '.' + path.split('.').pop(), null, p.store), i * 900));
     BP.note(files.length > 1 ? 'Downloading ' + files.length + ' photos…' : 'Download started. Check your Files or Downloads.', true);
   }, true);
 })();

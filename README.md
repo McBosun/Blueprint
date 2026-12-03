@@ -37,7 +37,7 @@ TURN relays are sold by services such as Metered, Twilio or Cloudflare, or you c
 
 ## Install as an app (PWA)
 Open the site on a phone: Android Chrome offers Install app; on iPhone use Safari > Share > Add to Home Screen. Me > Settings > Account and help has an Install button too.
-When you release an update, change the version number (20261101b) in `index.html` (meta and script tags), `blueprint-settings.js` and `sw.js` so phones pick it up.
+When you release an update, change the version number (20261106a) in `index.html` (meta and script tags), `blueprint-settings.js` and `sw.js` so phones pick it up.
 Store listings later: Android via PWABuilder or Bubblewrap (Google Play developer account), iPhone via a Capacitor wrapper (Apple Developer account and App Review; user-generated content apps need reporting, blocking and moderation, which Blueprint has).
 
 ## Phone alerts (push) setup
@@ -97,5 +97,11 @@ Admins create ads in Me > Settings > Ads manager: advertiser, headline, optional
 Adults (18+) buy coins with Paystack, then send gifts (Rose, Heart, Talking Drum, Fire, Crown, Cash Blaster, Lion, Universe) on live streams. The animation plays for everyone watching. The creator earns 50% of the gift value in naira (change `creator_share`, `coin_value_kobo` and `min_payout_kobo` in the bp_money_config table). Creators ask to cash out in Me > Settings > Coins and earnings; admins pay them from the Paystack dashboard or their bank, then mark the request paid under Payout requests.
 Setup: 1) put `paystackKey: 'pk_test_...'` (public key) in config.js. 2) Deploy `paystack.ts` as an Edge Function named `paystack` with Verify JWT off. 3) Add the secret `PAYSTACK_SECRET_KEY` (your sk_test key) in Edge Functions > Secrets. 4) In Paystack > Settings > API Keys & Webhooks set the Test Webhook URL to https://YOUR-REF.supabase.co/functions/v1/paystack. 5) Run update-all.sql. Test with the test cards shown in the Paystack dashboard. Switch to live keys only after a registered business and a lawyer have checked the terms.
 
-## Cloudflare R2 media storage (staging)
-A Worker-based R2 adapter is available on the `cloudflare-r2-integration` branch. Follow [worker/README.md](worker/README.md) to connect the existing Worker, bind the `blueprint-media` bucket, add Supabase Auth secrets, and configure `mediaApi` in the existing private `config.js`. Supabase Auth and database remain unchanged. Existing Supabase Storage files are not automatically migrated; keep them until R2 migration and playback tests are complete.
+## Bandwidth saver
+Video downloads are the biggest cost. Every new post gets a small poster picture (about 20 to 40 KB). Grids (Explore, profiles, Blueprints, sound pages) show posters, never videos. Only one Explore tile plays a 3 second muted preview at a time. The feed loads only the video on screen; the next video loads just its header until you reach it. New uploads are cached for a year and encoded at up to about 1.8 Mbps. Before launch, consider serving videos from a video host such as Cloudflare R2 or Bunny so Supabase bandwidth stays small.
+
+Every new video also gets a 3 second preview (about 100 KB) shown in Explore while the tile is on screen. Posts made before this update show a still picture or a coloured tile.
+
+## Cloudflare R2 for files (keeps Supabase data-out low)
+Supabase keeps sign-in, the database rows, chat, payments and notifications. Videos, photos, sounds, ads and profile pictures go to one R2 bucket, in folders named after the old buckets (videos/, media/, sounds/, ads/, avatars/). Each post, sound and ad row remembers where its files are (`store` = supabase or r2), so older Supabase files keep working. Live streams do not use R2; only saved replays do.
+Setup: 1) R2 bucket > Settings: turn on public access (a custom domain on your own site is best; the r2.dev address is for testing). 2) R2 bucket > Settings > CORS policy: allow your site (https://YOURNAME.github.io) with methods GET, PUT, HEAD and headers *. 3) R2 > Manage API tokens: create a token with Object Read and Write for this bucket. 4) Supabase > Edge Functions: deploy `r2-sign` (Verify JWT off is fine; it checks the sign-in itself) and add secrets R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET. 5) config.js: add r2Base: 'https://your-public-address' (no slash at the end). 6) Run update-all.sql. Deleted rows queue their R2 files in bp_r2_trash; admins can empty it with the purge action.

@@ -56,13 +56,13 @@
     if (!confirm('Delete this post? This can’t be undone.')) return;
     const r = await sb.from('bp_videos').delete().eq('id', p.id);
     if (r.error) return BP.note('Couldn’t delete: ' + r.error.message);
-    for (const [bk, path] of p.files || []) sb.storage.from(bk).remove([path]).then(() => {});
+    BPStore.remove(p.files || [], p.store);
     P = P.filter(x => x.id !== p.id); renderFeed(); BP.note('Post deleted.', true);
   }, true);
 
   // ---------- Other people's profiles ----------
   $('#feed').addEventListener('click', e => { const u = e.target.closest('.ul'); if (u && u.dataset.uid) openProfile(u.dataset.uid); });
-  const tile = p => `<div data-id='${esc(p.id)}' style='background:${G[p.g % 5]}'>${p.imgs ? `<img src='${esc(p.imgs[0])}' alt='' style='position:absolute;inset:0;width:100%;height:100%;object-fit:cover'>` : p.src ? `<video src='${esc(p.src)}#t=0.1' preload='metadata' muted playsinline style='position:absolute;inset:0;width:100%;height:100%;object-fit:cover'></video>` : ''}<span style='position:relative'>${esc(p.t)}</span></div>`;
+  const tile = p => `<div data-id='${esc(p.id)}' style='background:${G[p.g % 5]}'>${typeof tileMedia === 'function' ? tileMedia(p) : ''}<span style='position:relative'>${esc(p.t)}</span></div>`;
   async function openProfile(uid) {
     if (!uid) return;
     if (me() && uid === me().id) { $('#op').classList.remove('on'); document.querySelector('nav [data-v="me"]').click(); return; }
@@ -201,10 +201,9 @@ ${p.avatar_url ? `<img class='av' src='${esc(p.avatar_url)}' alt=''>` : "<svg cl
     }
     BP.note('Saving your live replay…', true);
     const type = (blob.type || 'video/webm').split(';')[0], path = me().id + '/' + Date.now() + '-live-replay.' + (type.includes('mp4') ? 'mp4' : 'webm');
-    const up = await sb.storage.from('videos').upload(path, blob, { contentType: type });
-    if (up.error) return BP.note('Replay not saved: ' + up.error.message);
-    const r = await sb.from('bp_videos').insert({ title, kind: 'video', video_path: path, duration_s: Math.min(7200, Math.max(1, dur)), is_live_replay: true, tags: ['live', 'replay'] });
-    if (r.error) { sb.storage.from('videos').remove([path]); return BP.note('Replay not saved: ' + r.error.message); }
+    try { await BPUpload.put('videos', path, blob, type); } catch (e) { return BP.note('Replay not saved: ' + e.message); }
+    const r = await sb.from('bp_videos').insert({ title, kind: 'video', store: BPStore.mode(), video_path: path, duration_s: Math.min(7200, Math.max(1, dur)), is_live_replay: true, tags: ['live', 'replay'] });
+    if (r.error) { BPStore.remove([['videos', path]]); return BP.note('Replay not saved: ' + r.error.message); }
     BP.note('Replay saved to your profile.', true); BP.load();
     $('#rph').textContent = 'Replay saved'; $('#rpm').textContent = 'Your live replay is on your profile. Want a copy on your phone too?'; $('#rp').classList.add('on');
   }

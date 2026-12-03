@@ -7,7 +7,6 @@
   let me = (await sb.auth.getSession()).data.session?.user || null;
   sb.auth.onAuthStateChange((e, s) => { me = s?.user || null; if (e === 'PASSWORD_RECOVERY') setTimeout(() => showAuth('reset'), 250); });
   window.BP = { sb, get me() { return me; }, openAuth: m => showAuth(m), load: () => load(), loadComments: p => loadComments(p) };
-  if (window.BPR2 && window.BPR2.enabled) window.BPR2.install(sb);
 
   // Message banner
   document.body.insertAdjacentHTML('beforeend', "<div id='bpn' style='position:fixed;left:12px;right:12px;top:calc(64px + env(safe-area-inset-top,0px));z-index:30;color:#fff;border-radius:12px;padding:10px 14px;font-size:13px;display:none'></div>");
@@ -96,7 +95,9 @@
   const openAuth = v => showAuth(v);
 
   // Feed (plain queries, no embeds, so nothing can be ambiguous)
-  const pub = (b, path) => sb.storage.from(b).getPublicUrl(path).data.publicUrl;
+  const pub = (b, path, store) => (window.BPStore ? BPStore.url(b, path, store) : sb.storage.from(b).getPublicUrl(path).data.publicUrl);
+  const STORE = () => (window.BPStore ? BPStore.mode() : 'supabase');
+  const rm = files => (window.BPStore ? BPStore.remove(files, STORE()) : Promise.all(files.map(([b, x]) => sb.storage.from(b).remove([x]))));
   async function build(rows) {
     if (!rows.length) return [];
     const ids = rows.map(v => v.id), uids = [...new Set(rows.map(v => v.user_id))];
@@ -105,7 +106,7 @@
       sb.from('bp_profiles').select('id,username,avatar_url,verified').in('id', uids),
       sb.from('bp_likes').select('video_id').in('video_id', ids),
       sb.from('bp_comments').select('video_id').in('video_id', ids),
-      sids.length ? sb.from('bp_sounds').select('id,title,artist,audio_path').in('id', sids) : { data: [] }
+      sids.length ? sb.from('bp_sounds').select('id,title,artist,audio_path,store').in('id', sids) : { data: [] }
     ]);
     const SD = {}; (sd.data || []).forEach(x => { SD[x.id] = x; });
     const nm = {}, AV = {}, VF = {}; (pr.data || []).forEach(x => { nm[x.id] = x.username; AV[x.id] = x.avatar_url; VF[x.id] = x.verified; });
@@ -116,13 +117,16 @@
       const post = { id: v.id, uid: v.user_id, u: '@' + (nm[v.user_id] || 'user'), t: v.title, tag: tag.length ? tag : ['new'], d: v.duration_s,
         l: (L[v.id] || 0) - (liked.has(v.id) ? 1 : 0), c: Array(K[v.id] || 0).fill(['@viewer', 'Comment']), g: i % 5, steps: v.steps, dl: v.allow_download !== false };
       if (v.kind === 'photo') {
-        post.imgs = (v.image_paths || []).map(x => pub('media', x));
-        if (v.music_path) { post.music = pub('media', v.music_path); post.mt = v.music_title || 'Music'; }
-      } else post.src = pub('videos', v.video_path);
+        post.imgs = (v.image_paths || []).map(x => pub('media', x, v.store));
+        if (v.music_path) { post.music = pub('media', v.music_path, v.store); post.mt = v.music_title || 'Music'; }
+      } else post.src = pub('videos', v.video_path, v.store);
       if (v.music_url) { post.music = v.music_url; post.mt = v.music_title || 'Sound'; post.mc = String(v.music_credit || '').replace(/[<>&"']/g, ''); }
-      if (v.sound_id && SD[v.sound_id]) { const q = SD[v.sound_id]; post.sid = q.id; post.surl = pub('sounds', q.audio_path); post.sname = 'Original sound · ' + String(q.artist).replace(/[<>&"']/g, ''); }
-      post.mv = v.music_vol ?? 0.8; post.ov = v.orig_vol ?? 1; post.ms = v.music_start || 0; post.av = AV[v.user_id] || ''; post.vf = !!VF[v.user_id];
+      if (v.sound_id && SD[v.sound_id]) { const q = SD[v.sound_id]; post.sid = q.id; post.surl = pub('sounds', q.audio_path, q.store); post.sname = 'Original sound · ' + String(q.artist).replace(/[<>&"']/g, ''); }
+      post.mv = v.music_vol ?? 0.8; post.ov = v.orig_vol ?? 1; post.ms = v.music_start || 0; post.av = AV[v.user_id] || ''; post.vf = !!VF[v.user_id]; post.poster = v.poster_path ? pub('media', v.poster_path, v.store) : ''; post.preview = v.preview_path ? pub('media', v.preview_path, v.store) : '';
       post.files = v.kind === 'photo' ? [...(v.image_paths || []).map(x => ['media', x]), ...(v.music_path ? [['media', v.music_path]] : [])] : [['videos', v.video_path]];
+      post.store = v.store || 'supabase';
+      if (v.poster_path) post.files.push(['media', v.poster_path]);
+      if (v.preview_path) post.files.push(['media', v.preview_path]);
       return post;
     });
   }
@@ -240,6 +244,37 @@
     };
     im.onerror = () => no(new Error('That photo can’t be read. Try a JPG or PNG.')); im.src = u;
   });
+  // a small still picture of the video, so grids never need to download the video itself
+  const makePoster = blob => new Promise(ok => {
+    const v = document.createElement('video'), u = URL.createObjectURL(blob);
+    v.muted = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none'; document.body.appendChild(v);
+    const done = r => { v.remove(); URL.revokeObjectURL(u); ok(r); };
+    setTimeout(() => done(null), 8000); v.onerror = () => done(null);
+    v.onloadedmetadata = () => { v.currentTime = Math.min(0.6, (v.duration || 1) / 2); };
+    v.onseeked = () => { try { const k = Math.min(1, 360 / v.videoWidth), c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); c.toBlob(b => done(b), 'image/jpeg', .72); } catch (e) { done(null); } };
+    v.src = u;
+  });
+  // a 3 second, very small moving preview (about 100 KB) for Explore tiles
+  const makePreview = blob => new Promise(ok => {
+    try {
+      if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return ok(null);
+      const v = document.createElement('video'), u = URL.createObjectURL(blob);
+      v.muted = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none'; document.body.appendChild(v); v.src = u;
+      const end = r => { try { v.remove(); URL.revokeObjectURL(u); } catch (e) {} ok(r); };
+      v.onerror = () => end(null);
+      v.onloadedmetadata = () => { v.currentTime = Math.min(.5, (v.duration || 1) / 4); };
+      v.onseeked = () => {
+        v.onseeked = null; const c = document.createElement('canvas'); c.width = 240; c.height = Math.round(v.videoHeight * 240 / Math.max(v.videoWidth, 1) / 2) * 2; const x = c.getContext('2d');
+        const mime = ['video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find(t => MediaRecorder.isTypeSupported(t)), type = (mime || 'video/webm').split(';')[0];
+        const rec = new MediaRecorder(c.captureStream(15), { mimeType: mime, videoBitsPerSecond: 250000 }), ch = []; let raf;
+        rec.ondataavailable = e => e.data.size && ch.push(e.data);
+        const draw = () => { x.drawImage(v, 0, 0, c.width, c.height); raf = requestAnimationFrame(draw); };
+        rec.onstop = () => { cancelAnimationFrame(raf); end(ch.length ? { blob: new Blob(ch, { type }), type } : null); };
+        rec.start(); draw(); v.play().then(() => setTimeout(() => { if (rec.state !== 'inactive') rec.stop(); }, Math.min(3000, Math.max(800, ((v.duration || 3) - v.currentTime) * 1000)))).catch(() => end(null));
+      };
+      setTimeout(() => end(null), 12000); // never hold up posting
+    } catch (e) { ok(null); }
+  });
   async function ensureProfile() {
     const pr = await sb.from('bp_profiles').select('id').eq('id', me.id).maybeSingle();
     if (pr.data) return;
@@ -267,7 +302,7 @@
       else { const r = await sb.storage.from(bucket).upload(path, blob, { contentType: type }); if (r.error) throw r.error; }
       paths.push([bucket, path]); return path;
     };
-    const undo = () => Promise.all(paths.map(([b, x]) => sb.storage.from(b).remove([x])));
+    const undo = () => rm(paths);
     const start = t => { busy = true; $('#post').disabled = true; m.className = 'msg'; m.textContent = t; };
 
     if (mode === 'photo') {
@@ -279,8 +314,9 @@
         await ensureProfile();
         const ip = []; let i = 0;
         for (const f of imgs) ip.push(await up('media', (EP ? f : await toJpeg(f)), (i++) + '.jpg', 'image/jpeg'));
+        const pp = await up('media', await toJpeg(imgs[0], 360), 'poster.jpg', 'image/jpeg');
         const mp = mus ? await up('media', mus, 'music-' + mus.name.replace(/[^\w.-]/g, '_'), mus.type || 'audio/mpeg') : null;
-        const r = await sb.from('bp_videos').insert({ ...meta(), kind: 'photo', image_paths: ip, music_path: mp, music_title: mus ? mus.name.replace(/\.[^.]+$/, '') : null, duration_s: Math.max(1, ip.length * 5), ...((EP && EP.music) || soundFields() || {}) });
+        const r = await sb.from('bp_videos').insert({ ...meta(), kind: 'photo', store: STORE(), image_paths: ip, poster_path: pp, music_path: mp, music_title: mus ? mus.name.replace(/\.[^.]+$/, '') : null, duration_s: Math.max(1, ip.length * 5), ...((EP && EP.music) || soundFields() || {}) });
         if (r.error) throw r.error;
       } catch (e) { await undo(); return fail(e.message || 'Upload failed. Try again.'); }
       return finish();
@@ -295,9 +331,9 @@
     if (over && !(window.BPUpload && confirm(`This video is ${mb} MB and the limit is ${MAXMB} MB.\n\nCompress it now? This takes about as long as the video itself (${fmt(dsec)}), and you need to keep this page open.`)))
       return fail(`This video is ${mb} MB. The limit is ${MAXMB} MB. Trim or compress it and try again.`);
     let opt = false;
-    if (!over && !ED && window.BPUpload && dsec <= 240 && f.size * 8 / dsec / 1e6 > 5) opt = confirm('This video is very high quality, so it may stutter on other people’s phones.\n\nOptimize it first? This takes about as long as the video (' + fmt(dsec) + ').\n\nTap Cancel to post it as it is.');
+    if (!over && !ED && window.BPUpload && dsec <= 240 && f.size * 8 / dsec / 1e6 > 3) opt = confirm('This video is very high quality, so it may stutter on other people’s phones.\n\nOptimize it first? This takes about as long as the video (' + fmt(dsec) + ').\n\nTap Cancel to post it as it is.');
     start('Preparing…');
-    let sid = null;
+    let sid = null, pp = null;
     try {
       if (over || opt) {
         m.textContent = 'Compressing… 0%';
@@ -309,17 +345,19 @@
       m.textContent = 'Uploading… 0%';
       const ext = (over || opt) ? (type.includes('mp4') ? 'mp4' : 'webm') : (fname.split('.').pop() || 'mp4');
       const path = await up('videos', file, (fname.replace(/\.[^.]+$/, '') + '.' + ext).replace(/[^\w.-]/g, '_'), type, pc => { m.textContent = 'Uploading… ' + pc + '%'; });
+      try { const pb = await makePoster(file); if (pb) pp = await up('media', pb, 'poster.jpg', 'image/jpeg'); } catch (e) { /* the poster is optional */ }
+      let prv = null; try { const x = await makePreview(file); if (x) prv = await up('media', x.blob, 'preview.' + (x.type.includes('mp4') ? 'mp4' : 'webm'), x.type); } catch (e) { /* the preview is optional */ }
       if (window.BPMp3 && $('#asd') && $('#asd').checked && dsec <= 180) {
         let sp = null;
         try {
           m.textContent = 'Preparing the sound…';
           const mp3 = await BPMp3.fromBlob(file); sp = await up('sounds', mp3, 'original.mp3', 'audio/mpeg');
           const who = (await sb.from('bp_profiles').select('username').eq('id', me.id).maybeSingle()).data;
-          const si = await sb.from('bp_sounds').insert({ title: 'Original sound', artist: who ? who.username : 'user', genre: 'Original sound', audio_path: sp, duration_s: Math.round(dsec) }).select('id').single();
-          if (si.error) await sb.storage.from('sounds').remove([sp]); else sid = si.data.id;
+          const si = await sb.from('bp_sounds').insert({ title: 'Original sound', artist: who ? who.username : 'user', genre: 'Original sound', audio_path: sp, store: STORE(), duration_s: Math.round(dsec) }).select('id').single();
+          if (si.error) await rm([['sounds', sp]]); else sid = si.data.id;
         } catch (e) { /* sharing the sound is optional */ }
       }
-      const r = await sb.from('bp_videos').insert({ ...meta(), kind: 'video', video_path: path, duration_s: dsec, sound_id: sid, ...((ED && ED.music) || soundFields() || {}) });
+      const r = await sb.from('bp_videos').insert({ ...meta(), kind: 'video', store: STORE(), video_path: path, duration_s: dsec, poster_path: pp, preview_path: prv, sound_id: sid, ...((ED && ED.music) || soundFields() || {}) });
       if (r.error) throw r.error;
     } catch (e) { await undo(); if (sid) await sb.from('bp_sounds').delete().eq('id', sid); return fail(e.message || 'Upload failed. Try again.'); }
     finish();

@@ -41,7 +41,7 @@
         if (genre !== 'All') r = r.eq('genre', genre);
         if (q) r = r.or(`title.ilike.*${q}*,artist.ilike.*${q}*`);
         const { data, error } = await r; if (error) throw error;
-        list = (data || []).map(s => ({ url: sb.storage.from('sounds').getPublicUrl(s.audio_path).data.publicUrl, title: s.title + ' — ' + s.artist, sub: `${s.genre} · ${mmss(s.duration_s || 0)}`, credit: 'Blueprint Sound by ' + s.artist }));
+        list = (data || []).map(s => ({ url: BPStore.url('sounds', s.audio_path, s.store), title: s.title + ' — ' + s.artist, sub: `${s.genre} · ${mmss(s.duration_s || 0)}`, credit: 'Blueprint Sound by ' + s.artist }));
         el.innerHTML = rows() || "<p style='color:var(--mut)'>No sounds here yet. Artists can add theirs in the Add mine tab. If you make music, be the first.</p>";
       } else {
         if (!C.jamendoId) { el.innerHTML = "<p style='color:var(--mut)'>Free music search isn’t switched on yet. The app owner needs a free Jamendo client ID in config.js (see the README).</p>"; return; }
@@ -79,10 +79,9 @@
     m.className = 'msg'; m.textContent = 'Uploading…';
     const dur = await new Promise(ok => { const a = new Audio(URL.createObjectURL(f)); a.onloadedmetadata = () => ok(Math.round(a.duration) || 0); a.onerror = () => ok(0); });
     const path = me().id + '/' + Date.now() + '-' + f.name.replace(/[^\w.-]/g, '_');
-    const up = await sb.storage.from('sounds').upload(path, f, { contentType: f.type || 'audio/mpeg' });
-    if (up.error) { m.className = 'msg err'; m.textContent = up.error.message; return; }
-    const r = await sb.from('bp_sounds').insert({ title, artist, genre: document.getElementById('sg').value, audio_path: path, duration_s: dur });
-    if (r.error) { sb.storage.from('sounds').remove([path]); m.className = 'msg err'; m.textContent = r.error.message; return; }
+    try { await BPUpload.put('sounds', path, f, f.type || 'audio/mpeg'); } catch (e) { m.className = 'msg err'; m.textContent = e.message; return; }
+    const r = await sb.from('bp_sounds').insert({ title, artist, genre: document.getElementById('sg').value, audio_path: path, store: BPStore.mode(), duration_s: dur });
+    if (r.error) { BPStore.remove([['sounds', path]]); m.className = 'msg err'; m.textContent = r.error.message; return; }
     m.className = 'msg ok'; m.textContent = 'Added. People can now use your sound.'; setTimeout(() => { tab = 'mine'; draw(); }, 900);
   }
 
@@ -92,7 +91,7 @@
   const pclose = () => { prev.pause(); pg.classList.remove('on'); };
   window.BPSounds.detail = async s => {
     cur = s; pg.classList.add('on');
-    const m = s.url.match(/\/storage\/v1\/object\/public\/sounds\/(.+)$/), own = !!m;
+    const sp = BPStore.pathOf(s.url, 'sounds'), m = sp ? [null, sp] : null, own = !!sp;
     pg.innerHTML = `<div style='padding:8px 12px'><button class='btn alt' id='spx' style='width:auto;margin:0'>‹ Back</button></div>
 <div style='text-align:center;padding:8px 16px'><div class='disc' style='margin:0 auto 10px;width:84px;height:84px;font-size:34px;cursor:default'>♪</div><h2 style='margin:0'>${esc(s.title || 'Sound')}</h2><div style='color:var(--mut);font-size:13px;margin-top:4px'>${esc(s.credit || '')}</div><div id='spc' style='margin-top:6px;font-size:13px'>Loading…</div></div>
 <div class='pb'><button class='btn alt' id='spp'>▶ Preview</button><button class='btn' id='spu'>Use this sound</button></div>${own ? "<div class='pb' style='padding-top:0'><button class='btn alt' id='spd'>Download MP3</button></div>" : ''}<div class='pg' id='spl'></div>`;
@@ -107,7 +106,7 @@
     const id = e.target.id, tile = e.target.closest('#spl [data-id]');
     if (id === 'spx') return pclose();
     if (id === 'spp') { if (prev.src === cur.url && !prev.paused) { prev.pause(); e.target.textContent = '▶ Preview'; } else { prev.src = cur.url; prev.play().catch(() => BP.note('Couldn’t play this sound.')); e.target.textContent = '❚❚ Pause'; } }
-    if (id === 'spd') { const m = cur.url.match(/\/public\/sounds\/.+$/), a = document.createElement('a'); a.href = cur.url.split('?')[0] + '?download=' + encodeURIComponent((cur.title || 'sound').replace(/[^\w-]+/g, '_') + '.mp3'); a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); }
+    if (id === 'spd') BPStore.download('sounds', BPStore.pathOf(cur.url, 'sounds'), (cur.title || 'sound').replace(/[^\w-]+/g, '_') + '.mp3', cur.url, /storage\/v1/.test(cur.url) ? 'supabase' : 'r2');
     if (id === 'spu') {
       if (!me()) { pclose(); return BP.openAuth(); }
       window.BPEdit = window.BPEdit || {}; window.BPEdit.sound = { url: cur.url, title: cur.title, credit: cur.credit || '' };

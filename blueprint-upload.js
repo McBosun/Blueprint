@@ -2,12 +2,12 @@
 window.BPUpload = {
   // Upload a file or blob to Supabase Storage. Large files go in resumable 6 MB chunks.
   async put(bucket, path, blob, type, onProgress) {
+    if (window.BPStore && BPStore.mode() === 'r2') return BPStore.put(bucket, path, blob, type, onProgress);
     const C = window.BLUEPRINT_CONFIG, sb = window.BP.sb;
-    if (window.BPR2 && window.BPR2.enabled) { await window.BPR2.upload(bucket, path, blob, type, onProgress); return; }
     const s = (await sb.auth.getSession()).data.session;
     if (!s) throw new Error('Please sign in again.');
     if (!window.tus || blob.size < 6 * 1048576) {
-      const r = await sb.storage.from(bucket).upload(path, blob, { contentType: type });
+      const r = await sb.storage.from(bucket).upload(path, blob, { contentType: type, cacheControl: '31536000' });
       if (r.error) throw r.error;
       if (onProgress) onProgress(100);
       return;
@@ -19,7 +19,7 @@ window.BPUpload = {
         headers: { authorization: 'Bearer ' + s.access_token, apikey: C.key },
         uploadDataDuringCreation: true,
         removeFingerprintOnSuccess: true,
-        metadata: { bucketName: bucket, objectName: path, contentType: type, cacheControl: '3600' },
+        metadata: { bucketName: bucket, objectName: path, contentType: type, cacheControl: '31536000' },
         chunkSize: 6 * 1048576,
         onError: e => no(new Error((e && e.message) || 'Upload failed. Check your connection and try again.')),
         onProgress: (a, b) => { if (onProgress) onProgress(Math.round(a / b * 100)); },
@@ -46,7 +46,7 @@ window.BPUpload = {
           const cvs = document.createElement('canvas'); cvs.width = cw; cvs.height = ch; const c2 = cvs.getContext('2d');
           const ac = new (window.AudioContext || window.webkitAudioContext)(), dest = ac.createMediaStreamDestination(); ac.createMediaElementSource(v).connect(dest);
           const stream = cvs.captureStream(30); dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
-          const abps = 96000, bps = Math.max(250000, Math.min(2500000, Math.floor(targetMB * 8e6 / dur * 0.85 - abps)));
+          const abps = 96000, bps = Math.max(250000, Math.min(1800000, Math.floor(targetMB * 8e6 / dur * 0.85 - abps)));
           const mime = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].find(m => MediaRecorder.isTypeSupported(m));
           const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bps, audioBitsPerSecond: abps });
           const chunks = []; rec.ondataavailable = e => e.data.size && chunks.push(e.data);

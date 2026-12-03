@@ -18,7 +18,7 @@
   }
 
   const mine = () => (live() ? myPosts : P.filter(p => p.u === '@you'));
-  const tile = p => `<div data-id='${esc(p.id)}' style='background:${G[p.g % 5]}'>${p.imgs ? `<img src='${esc(p.imgs[0])}' alt='' style='position:absolute;inset:0;width:100%;height:100%;object-fit:cover'>` : p.src ? `<video src='${esc(p.src)}#t=0.1' preload='metadata' muted playsinline style='position:absolute;inset:0;width:100%;height:100%;object-fit:cover'></video>` : ''}<span style='position:relative'>${esc(p.t)}</span></div>`;
+  const tile = p => `<div data-id='${esc(p.id)}' style='background:${G[p.g % 5]}'>${typeof tileMedia === 'function' ? tileMedia(p) : ''}<span style='position:relative'>${esc(p.t)}</span></div>`;
 
   function render() {
     const box = $('#pf');
@@ -97,9 +97,12 @@ ${done < 6 ? `<div class='card' style='margin:0 16px 8px'>Profile ${Math.round(d
       if (newAvatar) {
         if (live()) {
           const path = me().id + '/avatar.jpg';
-          const up = await sb().storage.from('avatars').upload(path, newAvatar, { upsert: true, contentType: 'image/jpeg' });
-          if (up.error) throw up.error;
-          next.avatar_url = sb().storage.from('avatars').getPublicUrl(path).data.publicUrl + '?v=' + Date.now();
+          if (BPStore.mode() === 'r2') { await BPUpload.put('avatars', path, newAvatar, 'image/jpeg'); next.avatar_url = BPStore.url('avatars', path, 'r2') + '?v=' + Date.now(); }
+          else {
+            const up = await sb().storage.from('avatars').upload(path, newAvatar, { upsert: true, contentType: 'image/jpeg' });
+            if (up.error) throw up.error;
+            next.avatar_url = sb().storage.from('avatars').getPublicUrl(path).data.publicUrl + '?v=' + Date.now();
+          }
         } else next.avatar_url = URL.createObjectURL(newAvatar);
       }
       if (live()) { const r = await sb().from('bp_profiles').update(next).eq('id', me().id); if (r.error) throw r.error; }

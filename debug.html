@@ -1,0 +1,58 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Blueprint check</title>
+<style>body{font:15px/1.5 system-ui,sans-serif;max-width:640px;margin:0 auto;padding:16px;color:#0b1b3a}h1{color:#1e6bff;font-size:22px}button{background:#1e6bff;color:#fff;border:0;border-radius:10px;padding:12px 16px;font-weight:700;width:100%;margin:6px 0}button.alt{background:#e5484d}pre{white-space:pre-wrap;word-break:break-word;background:#f2f6ff;border-radius:10px;padding:12px;font-size:13px}@media(prefers-color-scheme:dark){body{background:#07101f;color:#eaf1ff}pre{background:#0f1d36}}</style></head><body>
+<h1>Blueprint check</h1>
+<p>Tap <b>Run check</b>, then send a screenshot of the result. If the app looks stuck on an old version, tap <b>Reset app cache</b>.</p>
+<button id="go">Run check</button><button class="alt" id="reset">Reset app cache</button>
+<pre id="out">Ready.</pre>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const out = document.getElementById('out'), log = (...a) => { out.textContent += '\n' + a.join(' '); };
+const FILES = ['index.html', 'config.js', 'blueprint-supabase.js', 'blueprint-profile.js', 'blueprint-extra.js', 'blueprint-messages.js', 'blueprint-sound.js', 'blueprint-upload.js', 'blueprint-feed.js', 'blueprint-safety.js', 'blueprint-settings.js', 'blueprint-install.js', 'blueprint-notify.js', 'blueprint-storage.js', 'sw.js', 'manifest.json'];
+document.getElementById('go').onclick = async () => {
+  out.textContent = 'Checking… ' + new Date().toLocaleString();
+  log('\n--- Files on your site ---');
+  let html = '';
+  for (const f of FILES) {
+    try {
+      const r = await fetch(f + '?_=' + Date.now(), { cache: 'no-store' }), t = await r.text();
+      let note = '';
+      if (f === 'index.html') html = t;
+      if (r.ok && f.endsWith('.js')) { try { new Function(t); } catch (e) { note = '  SYNTAX ERROR: ' + e.message; } }
+      log((r.ok ? 'OK  ' : 'FAIL') + ' ' + f + ' (' + r.status + ', ' + t.length + ' bytes)' + note);
+    } catch (e) { log('FAIL ' + f + ' ' + e.message); }
+  }
+  const v = (html.match(/bp-version" content="([^"]+)/) || [])[1];
+  log('\nPage version: ' + (v || 'not found'));
+  const used = [...html.matchAll(/<script src="([^"?]+)/g)].map(m => m[1]).filter(s => !s.startsWith('http'));
+  log('Scripts the page loads: ' + used.join(', '));
+  log('Missing from the page: ' + (FILES.filter(f => f.startsWith('blueprint-') && !used.includes(f)).join(', ') || 'none'));
+
+  log('\n--- Database ---');
+  const C = window.BLUEPRINT_CONFIG || {};
+  log('config.js has url: ' + !!(C.url && !C.url.includes('YOUR_')) + ', key: ' + !!(C.key && !C.key.includes('YOUR_')));
+  if (!C.url || !window.supabase) return log('Cannot reach Supabase from this page.');
+  const sb = supabase.createClient(C.url, C.key);
+  const s = await sb.auth.getSession(); log('Signed in here: ' + (s.data.session ? s.data.session.user.email : 'no (sign in on the main page first)'));
+  let r = await sb.from('bp_videos').select('id,title,kind,created_at,store,video_path').order('created_at', { ascending: false }).limit(5);
+  log('Videos table: ' + (r.error ? 'ERROR ' + r.error.message : r.data.length + ' recent rows'));
+  for (const x of r.data || []) {
+    log('   - ' + x.title + ' (' + x.kind + ', stored in ' + (x.store || 'supabase') + ')');
+    if (x.kind !== 'video') continue;
+    const url = x.store === 'r2' ? (C.r2Base || '(r2Base missing in config.js)').replace(/\/+$/, '') + '/videos/' + x.video_path : C.url + '/storage/v1/object/public/videos/' + x.video_path;
+    log('     address: ' + url);
+    try { const h = await fetch(url, { method: 'HEAD' }); log('     server says: ' + h.status + ', type ' + (h.headers.get('content-type') || 'none')); } catch (e) { log('     server check blocked (probably the R2 CORS rule) or offline'); }
+    log('     video test: ' + await new Promise(ok => { const v = document.createElement('video'); v.muted = true; v.preload = 'metadata'; const t = setTimeout(() => ok('no answer after 8 seconds'), 8000); v.onloadedmetadata = () => { clearTimeout(t); ok('plays (' + Math.round(v.duration) + ' s)'); }; v.onerror = () => { clearTimeout(t); ok('FAILED to load (code ' + (v.error ? v.error.code : '?') + ')'); }; v.src = url; }));
+  }
+  r = await sb.from('bp_profiles').select('id,username').limit(5); log('Profiles table: ' + (r.error ? 'ERROR ' + r.error.message : r.data.length + ' rows'));
+  r = await sb.rpc('bp_stats', { ids: [] }); log('Ranking function: ' + (r.error ? 'ERROR ' + r.error.message : 'OK'));
+  r = await sb.from('bp_notif_prefs').select('user_id').limit(1); log('Notification settings table: ' + (r.error ? 'ERROR ' + r.error.message : 'OK'));
+  const sw = navigator.serviceWorker ? await navigator.serviceWorker.getRegistrations() : []; log('\nService workers: ' + sw.length + ', caches: ' + (await caches.keys()).join(', '));
+  log('\nDone. Send a screenshot of this page.');
+};
+document.getElementById('reset').onclick = async () => {
+  for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+  for (const k of await caches.keys()) await caches.delete(k);
+  out.textContent = 'Cache cleared. Now close every Blueprint tab (and delete the home-screen app if you installed it), then open the site again.';
+};
+</script></body></html>

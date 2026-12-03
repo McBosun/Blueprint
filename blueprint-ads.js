@@ -6,7 +6,7 @@
   const BP = window.BP; if (!BP) { window.BPAds = { mix: a => a, html: () => '' }; return; } // demo mode: no ads
   const sb = BP.sb, me = () => BP.me, feed = $('#feed');
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const pub = p => sb.storage.from('ads').getPublicUrl(p).data.publicUrl;
+  const pub = (p, store) => BPStore.url('ads', p, store);
   const vk = (() => { try { let k = localStorage.getItem('bp-vk'); if (!k) { k = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()).replace(/-/g, ''); localStorage.setItem('bp-vk', k); } return k; } catch (e) { return 'anon' + Math.random().toString(36).slice(2, 12); } })();
   let ads = [], by = {};
 
@@ -19,7 +19,7 @@
       return out;
     },
     html(a) {
-      const media = a.media_kind === 'video' ? `<div class="vslot" data-src="${esc(pub(a.media_path))}" data-vol="1"></div>` : `<img class="adimg" src="${esc(pub(a.media_path))}" alt="">`;
+      const media = a.media_kind === 'video' ? `<div class="vslot" data-src="${esc(pub(a.media_path, a.store))}" data-vol="1"></div>` : `<img class="adimg" src="${esc(pub(a.media_path, a.store))}" alt="">`;
       return `<article class="post ad" data-ad="${esc(a.id)}" style="background:#0b1b3a">${media}<div class="info"><span class="chip">Sponsored</span><h3>${esc(a.headline)}</h3><p style="font-size:13px">${esc(a.advertiser)}</p>${a.body ? `<p style="font-size:13px;opacity:.9">${esc(a.body)}</p>` : ''}<button class="adcta" data-ad="${esc(a.id)}">${esc(a.cta)} ›</button></div><div class="bar"><i></i></div></article>`;
     }
   };
@@ -58,13 +58,13 @@
     o.innerHTML = `<div style='display:flex;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)'><h2 style='margin:0'>Ads manager</h2><button class='btn alt' id='amx' style='width:auto;margin:0 0 0 auto'>Close</button></div>
 <div style='padding:10px 14px'><button class='btn' id='amn'>＋ New sponsored post</button>
 ${(l.data || []).map(a => { const x = st[a.id] || { views: 0, clicks: 0 }, ctr = x.views ? (x.clicks / x.views * 100).toFixed(1) : '0.0'; return `<div class='card'><b>${esc(a.headline)}</b> <small style='color:var(--mut)'>· ${esc(a.advertiser)}</small><br><span style='font-size:13px'>${esc(a.status)} · every ${a.every_n} posts${a.adult_only ? ' · adults only' : ''}</span><br><span style='font-size:13px'>${x.views} views · ${x.clicks} taps · ${ctr}% tap rate${a.max_impressions ? ' · cap ' + a.max_impressions : ''}</span>
-<div style='display:flex;gap:6px;margin-top:8px;flex-wrap:wrap'>${a.status === 'active' ? `<button class='btn alt' data-st='paused' data-id='${a.id}' style='width:auto;margin:0'>Pause</button>` : `<button class='btn alt' data-st='active' data-id='${a.id}' style='width:auto;margin:0'>Activate</button>`}<button class='btn alt' data-st='ended' data-id='${a.id}' style='width:auto;margin:0'>End</button><button class='btn alt' data-del='${a.id}' data-p='${esc(a.media_path)}' style='width:auto;margin:0;color:#e5484d'>Delete</button></div></div>`; }).join('') || "<p style='color:var(--mut)'>No ads yet.</p>"}</div>`;
+<div style='display:flex;gap:6px;margin-top:8px;flex-wrap:wrap'>${a.status === 'active' ? `<button class='btn alt' data-st='paused' data-id='${a.id}' style='width:auto;margin:0'>Pause</button>` : `<button class='btn alt' data-st='active' data-id='${a.id}' style='width:auto;margin:0'>Activate</button>`}<button class='btn alt' data-st='ended' data-id='${a.id}' style='width:auto;margin:0'>End</button><button class='btn alt' data-del='${a.id}' data-p='${esc(a.media_path)}' data-store='${esc(a.store || 'supabase')}' style='width:auto;margin:0;color:#e5484d'>Delete</button></div></div>`; }).join('') || "<p style='color:var(--mut)'>No ads yet.</p>"}</div>`;
     o.onclick = async e => {
       if (e.target.id === 'amx') { o.classList.remove('on'); loadAds(false); return; }
       if (e.target.id === 'amn') return form();
       const t = e.target.dataset;
       if (t.st) { const r = await sb.from('bp_ads').update({ status: t.st }).eq('id', t.id); if (r.error) BP.note(r.error.message); return manager(); }
-      if (t.del && confirm('Delete this ad and its numbers?')) { await sb.from('bp_ads').delete().eq('id', t.del); sb.storage.from('ads').remove([t.p]); return manager(); }
+      if (t.del && confirm('Delete this ad and its numbers?')) { await sb.from('bp_ads').delete().eq('id', t.del); BPStore.remove([['ads', t.p]], t.store); return manager(); }
     };
   }
   function form() {
@@ -89,9 +89,9 @@ ${(l.data || []).map(a => { const x = st[a.id] || { views: 0, clicks: 0 }, ctr =
       const n = +g('#an'); if (!(n >= 3 && n <= 20)) return m('Choose a number from 3 to 20.');
       m('Uploading…', true);
       const kind = f.type.startsWith('video') ? 'video' : 'image', path = me().id + '/' + Date.now() + '-' + f.name.replace(/[^\w.-]/g, '_');
-      const up = await sb.storage.from('ads').upload(path, f, { contentType: f.type }); if (up.error) return m(up.error.message);
-      const r = await sb.from('bp_ads').insert({ advertiser: g('#aa'), headline: g('#ah'), body: g('#ab') || null, cta: g('#ac') || 'Learn more', link_url: g('#al'), media_kind: kind, media_path: path, starts_at: new Date(g('#as') || Date.now()).toISOString(), ends_at: g('#ae') ? new Date(g('#ae')).toISOString() : null, every_n: n, max_impressions: g('#am') ? +g('#am') : null, adult_only: $('#ad2').checked, status: 'active' });
-      if (r.error) { sb.storage.from('ads').remove([path]); return m(r.error.message); }
+      try { await BPUpload.put('ads', path, f, f.type); } catch (e) { return m(e.message); }
+      const r = await sb.from('bp_ads').insert({ advertiser: g('#aa'), headline: g('#ah'), body: g('#ab') || null, cta: g('#ac') || 'Learn more', link_url: g('#al'), media_kind: kind, media_path: path, store: BPStore.mode(), starts_at: new Date(g('#as') || Date.now()).toISOString(), ends_at: g('#ae') ? new Date(g('#ae')).toISOString() : null, every_n: n, max_impressions: g('#am') ? +g('#am') : null, adult_only: $('#ad2').checked, status: 'active' });
+      if (r.error) { BPStore.remove([['ads', path]]); return m(r.error.message); }
       BP.note('Ad is live.', true); manager();
     };
   }

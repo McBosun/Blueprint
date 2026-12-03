@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="bp-version" content="20261128a">
+<meta name="bp-version" content="20261106a">
 <meta name="theme-color" content="#1e6bff">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png">
@@ -90,28 +90,14 @@ input,textarea{width:100%;background:var(--card);color:var(--fg);border:1px soli
 .disc{width:44px;height:44px;border-radius:50%;background:radial-gradient(circle,#1e6bff 0 22%,#161616 24% 100%);border:2px solid #444;display:flex;align-items:center;justify-content:center;color:#fff;font-size:18px;cursor:pointer;animation:spin 5s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 .post.paused .disc,.post.paused .mq{animation-play-state:paused}.snd:not([data-su]){cursor:default}
 .vslot{display:none}
- /* First-open branded loading screen */
- #bp-splash{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#07101f;color:#fff;opacity:1;visibility:visible;transition:opacity .35s ease,visibility .35s ease}
- #bp-splash .mark{width:92px;height:92px;filter:drop-shadow(0 10px 28px rgba(30,107,255,.3));animation:bp-pulse 1.5s ease-in-out infinite}
- #bp-splash .word{font-size:25px;font-weight:800;letter-spacing:-.7px}
- #bp-splash .loader{width:42px;height:3px;border-radius:9px;background:rgba(255,255,255,.2);overflow:hidden}
- #bp-splash .loader:after{content:"";display:block;width:45%;height:100%;border-radius:9px;background:#1e6bff;animation:bp-load 1.1s ease-in-out infinite}
- #bp-splash.done{opacity:0;visibility:hidden;pointer-events:none}
- @keyframes bp-pulse{0%,100%{transform:scale(1);opacity:.88}50%{transform:scale(1.06);opacity:1}}
- @keyframes bp-load{0%{transform:translateX(-110%)}100%{transform:translateX(240%)}}
- @media(prefers-reduced-motion:reduce){#bp-splash .mark,#bp-splash .loader:after{animation:none}#bp-splash{transition:none}}
 </style>
-<link rel="stylesheet" href="blueprint-ui.css?v=20261101b">
+<link rel="stylesheet" href="blueprint-ui.css?v=20261106a">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute"><defs>
 <symbol id="fp" viewBox="0 0 40 80"><ellipse cx="20" cy="56" rx="12" ry="20"/><circle cx="7" cy="27" r="5"/><circle cx="16" cy="17" r="4.4"/><circle cx="25.5" cy="14" r="4"/><circle cx="33" cy="19" r="3.6"/><circle cx="36" cy="28" r="3.2"/></symbol>
 <symbol id="logo" viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#1e6bff"/><g fill="#fff"><use href="#fp" x="14" y="12" width="36" height="72"/><use href="#fp" x="56" y="44" width="26" height="40"/></g></symbol>
 </defs></svg>
-<div id="bp-splash" role="status" aria-label="Loading Blueprint">
- <svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><use href="#logo"/></svg>
- <div class="word">Blueprint</div><div class="loader" aria-hidden="true"></div>
-</div>
 <div id="app">
 <header><svg width="30" height="30"><use href="#logo"/></svg><b>Blueprint</b>
 <div class="tabs" id="ftabs"><span data-f="foryou" class="on">For You</span><span data-f="follow">Following</span></div></header>
@@ -174,7 +160,7 @@ const shareUrl=p=>typeof p.id==="string"?location.href.split("#")[0]+"#p-"+p.id:
 const ic={h:'<svg viewBox="0 0 24 24"><path d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6-8 11-8 11z"/></svg>',c:'<svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>',b:'<svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg>',s:'<svg viewBox="0 0 24 24"><path d="M4 12v8h16v-8M12 3v13M7 8l5-5 5 5"/></svg>'};
 function visible(){let r=P.slice();if(tab==="follow")r=window.BP?r.filter(p=>p.uid&&followed.has(p.uid)):r.filter((p,i)=>i%2===0);if($("#fam").checked)r=r.filter(p=>!p.tag.includes("fitness"));return r}
 function renderFeed(){
- $("#feed").innerHTML=withAds(visible()).map(p=>p.ad?adHtml(p):`<article class="post" data-id="${p.id}" style="background:${G[p.g%5]}">
+ $("#feed").innerHTML=withAds(visible()).map(p=>p.ad?adHtml(p):`<article class="post" data-id="${p.id}" style="background:${p.poster?`url(${p.poster}) center/cover no-repeat,`:""}${G[p.g%5]}">
  ${p.imgs?slideHtml(p):p.src?`<div class="vslot" data-src="${p.src}" data-vol="${p.ov??1}"></div>${p.music?musicBtn(p):""}`:`<div class="big">▶<br>${p.t}</div>`}
  <div class="rail">${p.uid?avatarBtn(p):""}
  <button class="lk ${liked.has(p.id)?"on":""}" data-a="like">${ic.h}<span>${n(p.l+(liked.has(p.id)?1:0))}</span></button>
@@ -333,37 +319,29 @@ addEventListener('error', function (e) {
   b.onclick = function () { b.remove(); };
 });
 </script>
-<script src="config.js?v=20261128a"></script>
+<script src="config.js?v=20261106a"></script>
+<script src="blueprint-storage.js?v=20261106a"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="blueprint-r2.js?v=20261115a"></script>
-<script src="blueprint-supabase.js?v=20261101b"></script>
-<script src="blueprint-profile.js?v=20261101b"></script>
-<script src="blueprint-extra.js?v=20261101b"></script>
-<script src="blueprint-messages.js?v=20261101b"></script>
-<script src="blueprint-sound.js?v=20261128a"></script>
+<script src="blueprint-supabase.js?v=20261106a"></script>
+<script src="blueprint-profile.js?v=20261106a"></script>
+<script src="blueprint-extra.js?v=20261106a"></script>
+<script src="blueprint-messages.js?v=20261106a"></script>
+<script src="blueprint-sound.js?v=20261106a"></script>
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.1.0/dist/tus.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js"></script>
-<script src="blueprint-upload.js?v=20261101b"></script>
-<script src="blueprint-feed.js?v=20261101b"></script>
-<script src="blueprint-safety.js?v=20261101b"></script>
-<script src="blueprint-settings.js?v=20261101b"></script>
-<script src="blueprint-install.js?v=20261101b"></script>
-<script src="blueprint-notify.js?v=20261101b"></script>
-<script src="blueprint-sounds.js?v=20261101b"></script>
-<script src="blueprint-editor.js?v=20261101b"></script>
-<script src="blueprint-mp3.js?v=20261101b"></script>
-<script src="blueprint-explore.js?v=20261101b"></script>
-<script src="blueprint-guides.js?v=20261101b"></script>
-<script src="blueprint-verify.js?v=20261101b"></script>
-<script src="blueprint-ads.js?v=20261101b"></script>
-<script src="blueprint-gifts.js?v=20261101b"></script>
-<script>
-(function(){
- const splash=document.getElementById('bp-splash');
- function finish(){if(!splash)return; splash.classList.add('done'); setTimeout(()=>splash.remove(),450);}
- if(document.readyState==='complete') setTimeout(finish,180);
- else window.addEventListener('load',()=>setTimeout(finish,180),{once:true});
-})();
-</script>
+<script src="blueprint-upload.js?v=20261106a"></script>
+<script src="blueprint-feed.js?v=20261106a"></script>
+<script src="blueprint-safety.js?v=20261106a"></script>
+<script src="blueprint-settings.js?v=20261106a"></script>
+<script src="blueprint-install.js?v=20261106a"></script>
+<script src="blueprint-notify.js?v=20261106a"></script>
+<script src="blueprint-sounds.js?v=20261106a"></script>
+<script src="blueprint-editor.js?v=20261106a"></script>
+<script src="blueprint-mp3.js?v=20261106a"></script>
+<script src="blueprint-explore.js?v=20261106a"></script>
+<script src="blueprint-guides.js?v=20261106a"></script>
+<script src="blueprint-verify.js?v=20261106a"></script>
+<script src="blueprint-ads.js?v=20261106a"></script>
+<script src="blueprint-gifts.js?v=20261106a"></script>
 </body>
 </html>
