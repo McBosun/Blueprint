@@ -1,0 +1,28 @@
+name: Deploy r2-sign Edge Function
+
+on:
+  push:
+    branches:
+      - supabase-r2-sign-deploy
+    paths:
+      - "supabase/functions/r2-sign/**"
+      - ".github/workflows/deploy-r2-sign.yml"
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Deploy r2-sign to Supabase
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          supabase functions deploy r2-sign --project-ref zhlrrjuncycguvqzejuz
