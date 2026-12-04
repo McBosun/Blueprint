@@ -8,6 +8,6 @@ window.BLUEPRINT_CONFIG = {
   vapidKey: 'BOcwJ7Ngpzf-lQuc_c8u2cVWzZM0H22B-sGm4ZMl0rsiNuxNwiinsaSUx8K6AsytwARaGm8Mst8Fvs-T4q45fHE',
   jamendoId: '4ef0cbeb',
   paystackKey: 'pk_test_f048a7844c4bd6c51522d94fe04d86d7a9968a15',
- r2Base: 'https://pub-c216d94c01614c10ab98131cbd67c042.r2.dev'
+ r2Base: 'https://pub-a73af196485c492d9da0f85da1687b11.r2.dev'
 };
 
