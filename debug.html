@@ -2,7 +2,7 @@
 <style>body{font:15px/1.5 system-ui,sans-serif;max-width:640px;margin:0 auto;padding:16px;color:#0b1b3a}h1{color:#1e6bff;font-size:22px}button{background:#1e6bff;color:#fff;border:0;border-radius:10px;padding:12px 16px;font-weight:700;width:100%;margin:6px 0}button.alt{background:#e5484d}pre{white-space:pre-wrap;word-break:break-word;background:#f2f6ff;border-radius:10px;padding:12px;font-size:13px}@media(prefers-color-scheme:dark){body{background:#07101f;color:#eaf1ff}pre{background:#0f1d36}}</style></head><body>
 <h1>Blueprint check</h1>
 <p>Tap <b>Run check</b>, then send a screenshot of the result. If the app looks stuck on an old version, tap <b>Reset app cache</b>.</p>
-<button id="go">Run check</button><button class="alt" id="reset">Reset app cache</button>
+<button id="go">Run check</button><button class="alt" id="reset">Reset app cache</button><button id="r2t" style="background:#0b1b3a">Test R2 upload</button>
 <pre id="out">Ready.</pre>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -54,5 +54,23 @@ document.getElementById('reset').onclick = async () => {
   for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
   for (const k of await caches.keys()) await caches.delete(k);
   out.textContent = 'Cache cleared. Now close every Blueprint tab (and delete the home-screen app if you installed it), then open the site again.';
+};
+document.getElementById('r2t').onclick = async () => {
+  out.textContent = 'R2 upload test… ' + new Date().toLocaleString();
+  log('This page address (put EXACTLY this in R2 AllowedOrigins): ' + location.origin);
+  const C = window.BLUEPRINT_CONFIG || {};
+  log('r2Base in config.js: ' + (C.r2Base || 'NOT SET'));
+  if (!C.url || !window.supabase) return log('Cannot reach Supabase.');
+  const sb = supabase.createClient(C.url, C.key), s = (await sb.auth.getSession()).data.session;
+  if (!s) return log('Sign in on the main page first, then run this again.');
+  const path = s.user.id + '/debug-test.png', type = 'image/png';
+  const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+  const r = await sb.functions.invoke('r2-sign', { body: { action: 'put', bucket: 'media', path, type, size: png.length } });
+  if (r.error) { let m = r.error.message; try { m = (await r.error.context.json()).error || m; } catch (e) {} return log('The signing function failed: ' + m); }
+  const u = new URL(r.data.url); log('Upload address host: ' + u.hostname); log('Bucket named in the address: ' + u.pathname.split('/')[1]);
+  try { const q = await fetch(r.data.url, { method: 'PUT', headers: { 'Content-Type': type, 'Cache-Control': 'public, max-age=31536000, immutable' }, body: png }); log('Upload answer: ' + q.status + (q.ok ? ' (works)' : ' (R2 refused it)')); }
+  catch (e) { return log('Upload BLOCKED before it reached R2. Most likely: the CORS rule is missing, not saved, or its allowed origin is different from the address above. Also check the R2_BUCKET and R2_ACCOUNT_ID secrets.'); }
+  try { const g = await fetch((C.r2Base || '').replace(/\/+$/, '') + '/media/' + path); log('Public read answer: ' + g.status + (g.ok ? ' (works)' : ' (check public access and r2Base)')); } catch (e) { log('Public read blocked, or r2Base is missing.'); }
+  await sb.functions.invoke('r2-sign', { body: { action: 'delete', files: [['media', path]] } }); log('Test file removed. Done.');
 };
 </script></body></html>
