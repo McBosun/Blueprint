@@ -26,7 +26,7 @@
       const { url } = await call({ action: 'put', bucket, path, type, size: blob.size });
       await new Promise((ok, no) => {
         const x = new XMLHttpRequest(); x.open('PUT', url);
-        x.setRequestHeader('Content-Type', type); x.setRequestHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        x.setRequestHeader('Content-Type', type); // only one extra header, so the browser's pre-check is as simple as possible
         x.upload.onprogress = e => { if (onProgress && e.lengthComputable) onProgress(Math.round(e.loaded / e.total * 100)); };
         x.onload = () => (x.status < 300 ? ok() : no(new Error('Upload to R2 failed (' + x.status + ').')));
         x.onerror = () => no(new Error('Upload blocked. In Cloudflare R2, add a CORS rule that allows PUT from this website.'));

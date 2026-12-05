@@ -68,8 +68,15 @@ document.getElementById('r2t').onclick = async () => {
   const r = await sb.functions.invoke('r2-sign', { body: { action: 'put', bucket: 'media', path, type, size: png.length } });
   if (r.error) { let m = r.error.message; try { m = (await r.error.context.json()).error || m; } catch (e) {} return log('The signing function failed: ' + m); }
   const u = new URL(r.data.url); log('Upload address host: ' + u.hostname); log('Bucket named in the address: ' + u.pathname.split('/')[1]);
-  try { const q = await fetch(r.data.url, { method: 'PUT', headers: { 'Content-Type': type, 'Cache-Control': 'public, max-age=31536000, immutable' }, body: png }); log('Upload answer: ' + q.status + (q.ok ? ' (works)' : ' (R2 refused it)')); }
-  catch (e) { return log('Upload BLOCKED before it reached R2. Most likely: the CORS rule is missing, not saved, or its allowed origin is different from the address above. Also check the R2_BUCKET and R2_ACCOUNT_ID secrets.'); }
+  log('Signed headers: ' + (u.searchParams.get('X-Amz-SignedHeaders') || 'none'));
+  try { await fetch(u.origin + '/', { mode: 'no-cors' }); log('Reaching the R2 host: OK'); } catch (e) { return log('Cannot reach ' + u.hostname + ' at all. The R2_ACCOUNT_ID secret is wrong, or the bucket needs the R2_JURISDICTION secret (eu).'); }
+  const variants = [['no extra headers', {}], ['Content-Type only', { 'Content-Type': type }], ['Content-Type and Cache-Control', { 'Content-Type': type, 'Cache-Control': 'public, max-age=31536000, immutable' }]];
+  let worked = 0;
+  for (const [name, h] of variants) {
+    try { const q = await fetch(r.data.url, { method: 'PUT', headers: h, body: png }); log('Upload with ' + name + ': ' + q.status + (q.ok ? ' (works)' : ' (R2 refused it)')); if (q.ok) worked++; }
+    catch (e) { log('Upload with ' + name + ': BLOCKED by the browser (CORS)'); }
+  }
+  if (!worked) return log('Nothing got through. Check: the rule is saved on THIS bucket (the same one named in R2_BUCKET), AllowedOrigins equals the page address above, and AllowedMethods includes PUT.');
   try { const g = await fetch((C.r2Base || '').replace(/\/+$/, '') + '/media/' + path); log('Public read answer: ' + g.status + (g.ok ? ' (works)' : ' (check public access and r2Base)')); } catch (e) { log('Public read blocked, or r2Base is missing.'); }
   await sb.functions.invoke('r2-sign', { body: { action: 'delete', files: [['media', path]] } }); log('Test file removed. Done.');
 };
