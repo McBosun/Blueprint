@@ -37,7 +37,7 @@ TURN relays are sold by services such as Metered, Twilio or Cloudflare, or you c
 
 ## Install as an app (PWA)
 Open the site on a phone: Android Chrome offers Install app; on iPhone use Safari > Share > Add to Home Screen. Me > Settings > Account and help has an Install button too.
-When you release an update, change the version number (20261106a) in `index.html` (meta and script tags), `blueprint-settings.js` and `sw.js` so phones pick it up.
+When you release an update, change the version number (20261207a) in `index.html` (meta and script tags), `blueprint-settings.js` and `sw.js` so phones pick it up.
 Store listings later: Android via PWABuilder or Bubblewrap (Google Play developer account), iPhone via a Capacitor wrapper (Apple Developer account and App Review; user-generated content apps need reporting, blocking and moderation, which Blueprint has).
 
 ## Phone alerts (push) setup
@@ -105,3 +105,6 @@ Every new video also gets a 3 second preview (about 100 KB) shown in Explore whi
 ## Cloudflare R2 for files (keeps Supabase data-out low)
 Supabase keeps sign-in, the database rows, chat, payments and notifications. Videos, photos, sounds, ads and profile pictures go to one R2 bucket, in folders named after the old buckets (videos/, media/, sounds/, ads/, avatars/). Each post, sound and ad row remembers where its files are (`store` = supabase or r2), so older Supabase files keep working. Live streams do not use R2; only saved replays do.
 Setup: 1) R2 bucket > Settings: turn on public access (a custom domain on your own site is best; the r2.dev address is for testing). 2) R2 bucket > Settings > CORS policy: allow your site (https://YOURNAME.github.io) with methods GET, PUT, HEAD and headers *. 3) R2 > Manage API tokens: create a token with Object Read and Write for this bucket. 4) Supabase > Edge Functions: deploy `r2-sign` (Verify JWT off is fine; it checks the sign-in itself) and add secrets R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET. 5) config.js: add r2Base: 'https://your-public-address' (no slash at the end). 6) Run update-all.sql. Deleted rows queue their R2 files in bp_r2_trash; admins can empty it with the purge action.
+
+## Thumbnails
+Every posted video gets a small picture (made on the phone; if that fails it tries again from the uploaded file). Posts in R2 that still have none show the video's first frame. Me > Settings > Account and help > "Fix video thumbnails" makes the missing pictures for your own older videos.

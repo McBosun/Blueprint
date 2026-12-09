@@ -34,13 +34,14 @@ document.getElementById('go').onclick = async () => {
   if (!C.url || !window.supabase) return log('Cannot reach Supabase from this page.');
   const sb = supabase.createClient(C.url, C.key);
   const s = await sb.auth.getSession(); log('Signed in here: ' + (s.data.session ? s.data.session.user.email : 'no (sign in on the main page first)'));
-  let r = await sb.from('bp_videos').select('id,title,kind,created_at,store,video_path').order('created_at', { ascending: false }).limit(5);
+  let r = await sb.from('bp_videos').select('id,title,kind,created_at,store,video_path,poster_path').order('created_at', { ascending: false }).limit(5);
   log('Videos table: ' + (r.error ? 'ERROR ' + r.error.message : r.data.length + ' recent rows'));
   for (const x of r.data || []) {
     log('   - ' + x.title + ' (' + x.kind + ', stored in ' + (x.store || 'supabase') + ')');
     if (x.kind !== 'video') continue;
     const url = x.store === 'r2' ? (C.r2Base || '(r2Base missing in config.js)').replace(/\/+$/, '') + '/videos/' + x.video_path : C.url + '/storage/v1/object/public/videos/' + x.video_path;
     log('     address: ' + url);
+    log('     small picture saved: ' + (x.poster_path || 'NONE (use Settings > Fix video thumbnails)'));
     try { const h = await fetch(url, { method: 'HEAD' }); log('     server says: ' + h.status + ', type ' + (h.headers.get('content-type') || 'none')); } catch (e) { log('     server check blocked (probably the R2 CORS rule) or offline'); }
     log('     video test: ' + await new Promise(ok => { const v = document.createElement('video'); v.muted = true; v.preload = 'metadata'; const t = setTimeout(() => ok('no answer after 8 seconds'), 8000); v.onloadedmetadata = () => { clearTimeout(t); ok('plays (' + Math.round(v.duration) + ' s)'); }; v.onerror = () => { clearTimeout(t); ok('FAILED to load (code ' + (v.error ? v.error.code : '?') + ')'); }; v.src = url; }));
   }

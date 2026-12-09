@@ -244,16 +244,20 @@
     };
     im.onerror = () => no(new Error('That photo can’t be read. Try a JPG or PNG.')); im.src = u;
   });
-  // a small still picture of the video, so grids never need to download the video itself
-  const makePoster = blob => new Promise(ok => {
-    const v = document.createElement('video'), u = URL.createObjectURL(blob);
+  // a small still picture of the video, so grids never need to download the video itself (takes a file or a web address)
+  const makePoster = src => new Promise(ok => {
+    const isUrl = typeof src === 'string', u = isUrl ? src : URL.createObjectURL(src), v = document.createElement('video'); let over = false;
+    if (isUrl) v.crossOrigin = 'anonymous';
     v.muted = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none'; document.body.appendChild(v);
-    const done = r => { v.remove(); URL.revokeObjectURL(u); ok(r); };
-    setTimeout(() => done(null), 8000); v.onerror = () => done(null);
-    v.onloadedmetadata = () => { v.currentTime = Math.min(0.6, (v.duration || 1) / 2); };
-    v.onseeked = () => { try { const k = Math.min(1, 360 / v.videoWidth), c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); c.toBlob(b => done(b), 'image/jpeg', .72); } catch (e) { done(null); } };
+    const done = r => { if (over) return; over = true; try { v.remove(); if (!isUrl) URL.revokeObjectURL(u); } catch (e) {} ok(r); };
+    const draw = () => { try { const w = v.videoWidth; if (!w) return; const k = Math.min(1, 360 / w), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(v.videoHeight * k); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); c.toBlob(bl => done(bl), 'image/jpeg', .72); } catch (e) { done(null); } };
+    setTimeout(() => done(null), 12000); v.onerror = () => done(null);
+    v.onloadedmetadata = () => { try { v.currentTime = Math.min(0.6, (isFinite(v.duration) ? v.duration : 1) / 2); } catch (e) {} };
+    v.onseeked = draw;
+    v.onloadeddata = () => setTimeout(() => { if (!over && v.readyState >= 2) draw(); }, 1500); // if the seek event never comes
     v.src = u;
   });
+  window.BPPoster = makePoster;
   // a 3 second, very small moving preview (about 100 KB) for Explore tiles
   const makePreview = blob => new Promise(ok => {
     try {
@@ -345,7 +349,7 @@
       m.textContent = 'Uploading… 0%';
       const ext = (over || opt) ? (type.includes('mp4') ? 'mp4' : 'webm') : (fname.split('.').pop() || 'mp4');
       const path = await up('videos', file, (fname.replace(/\.[^.]+$/, '') + '.' + ext).replace(/[^\w.-]/g, '_'), type, pc => { m.textContent = 'Uploading… ' + pc + '%'; });
-      try { const pb = await makePoster(file); if (pb) pp = await up('media', pb, 'poster.jpg', 'image/jpeg'); } catch (e) { /* the poster is optional */ }
+      try { let pb = await makePoster(file); if (!pb && STORE() === 'r2') pb = await makePoster(pub('videos', path, 'r2')); if (pb) pp = await up('media', pb, 'poster.jpg', 'image/jpeg'); } catch (e) { /* the poster is optional */ }
       let prv = null; try { const x = await makePreview(file); if (x) prv = await up('media', x.blob, 'preview.' + (x.type.includes('mp4') ? 'mp4' : 'webm'), x.type); } catch (e) { /* the preview is optional */ }
       if (window.BPMp3 && $('#asd') && $('#asd').checked && dsec <= 180) {
         let sp = null;
