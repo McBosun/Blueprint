@@ -41,7 +41,8 @@ document.getElementById('go').onclick = async () => {
     if (x.kind !== 'video') continue;
     const url = x.store === 'r2' ? (C.r2Base || '(r2Base missing in config.js)').replace(/\/+$/, '') + '/videos/' + x.video_path : C.url + '/storage/v1/object/public/videos/' + x.video_path;
     log('     address: ' + url);
-    log('     small picture saved: ' + (x.poster_path || 'NONE (use Settings > Fix video thumbnails)'));
+    log('     small picture saved: ' + (x.poster_path || 'NONE (use Settings > Video thumbnails > Check and fix)'));
+    if (x.poster_path) { const pu = (x.store === 'r2' ? (C.r2Base || '').replace(/\/+$/, '') + '/media/' : C.url + '/storage/v1/object/public/media/') + x.poster_path; log('     picture test: ' + await new Promise(ok => { const im = new Image(), t = setTimeout(() => ok('no answer after 8 seconds'), 8000); im.onload = () => { clearTimeout(t); ok('loads'); }; im.onerror = () => { clearTimeout(t); ok('FAILED to load: ' + pu); }; im.src = pu; })); }
     try { const h = await fetch(url, { method: 'HEAD' }); log('     server says: ' + h.status + ', type ' + (h.headers.get('content-type') || 'none')); } catch (e) { log('     server check blocked (probably the R2 CORS rule) or offline'); }
     log('     video test: ' + await new Promise(ok => { const v = document.createElement('video'); v.muted = true; v.preload = 'metadata'; const t = setTimeout(() => ok('no answer after 8 seconds'), 8000); v.onloadedmetadata = () => { clearTimeout(t); ok('plays (' + Math.round(v.duration) + ' s)'); }; v.onerror = () => { clearTimeout(t); ok('FAILED to load (code ' + (v.error ? v.error.code : '?') + ')'); }; v.src = url; }));
   }

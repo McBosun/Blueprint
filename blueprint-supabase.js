@@ -250,7 +250,7 @@
     if (isUrl) v.crossOrigin = 'anonymous';
     v.muted = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none'; document.body.appendChild(v);
     const done = r => { if (over) return; over = true; try { v.remove(); if (!isUrl) URL.revokeObjectURL(u); } catch (e) {} ok(r); };
-    const draw = () => { try { const w = v.videoWidth; if (!w) return; const k = Math.min(1, 360 / w), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(v.videoHeight * k); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); c.toBlob(bl => done(bl), 'image/jpeg', .72); } catch (e) { done(null); } };
+    const draw = () => { try { const w = v.videoWidth; if (!w) return; const k = Math.min(1, 480 / w), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(v.videoHeight * k); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); c.toBlob(bl => done(bl), 'image/jpeg', .8); } catch (e) { done(null); } };
     setTimeout(() => done(null), 12000); v.onerror = () => done(null);
     v.onloadedmetadata = () => { try { v.currentTime = Math.min(0.6, (isFinite(v.duration) ? v.duration : 1) / 2); } catch (e) {} };
     v.onseeked = draw;
@@ -268,9 +268,9 @@
       v.onerror = () => end(null);
       v.onloadedmetadata = () => { v.currentTime = Math.min(.5, (v.duration || 1) / 4); };
       v.onseeked = () => {
-        v.onseeked = null; const c = document.createElement('canvas'); c.width = 240; c.height = Math.round(v.videoHeight * 240 / Math.max(v.videoWidth, 1) / 2) * 2; const x = c.getContext('2d');
+        v.onseeked = null; const c = document.createElement('canvas'); c.width = 360; c.height = Math.round(v.videoHeight * 360 / Math.max(v.videoWidth, 1) / 2) * 2; const x = c.getContext('2d');
         const mime = ['video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find(t => MediaRecorder.isTypeSupported(t)), type = (mime || 'video/webm').split(';')[0];
-        const rec = new MediaRecorder(c.captureStream(15), { mimeType: mime, videoBitsPerSecond: 250000 }), ch = []; let raf;
+        const rec = new MediaRecorder(c.captureStream(15), { mimeType: mime, videoBitsPerSecond: 550000 }), ch = []; let raf;
         rec.ondataavailable = e => e.data.size && ch.push(e.data);
         const draw = () => { x.drawImage(v, 0, 0, c.width, c.height); raf = requestAnimationFrame(draw); };
         rec.onstop = () => { cancelAnimationFrame(raf); end(ch.length ? { blob: new Blob(ch, { type }), type } : null); };
