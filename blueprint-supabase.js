@@ -250,7 +250,7 @@
     if (isUrl) v.crossOrigin = 'anonymous';
     v.muted = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none'; document.body.appendChild(v);
     const done = r => { if (over) return; over = true; try { v.remove(); if (!isUrl) URL.revokeObjectURL(u); } catch (e) {} ok(r); };
-    const draw = () => { try { const w = v.videoWidth; if (!w) return; const k = Math.min(1, 480 / w), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(v.videoHeight * k); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); c.toBlob(bl => done(bl), 'image/jpeg', .8); } catch (e) { done(null); } };
+    const draw = () => { try { const w = v.videoWidth; if (!w) return; const k = Math.min(1, 720 / w), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(v.videoHeight * k); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); c.toBlob(bl => done(bl), 'image/jpeg', .84); } catch (e) { done(null); } };
     setTimeout(() => done(null), 12000); v.onerror = () => done(null);
     v.onloadedmetadata = () => { try { v.currentTime = Math.min(0.6, (isFinite(v.duration) ? v.duration : 1) / 2); } catch (e) {} };
     v.onseeked = draw;

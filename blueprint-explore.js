@@ -6,6 +6,7 @@
     : p.imgs ? `<img src="${p.imgs[0]}" alt="" loading="lazy">`
     : (p.src && p.store === 'r2') ? `<video src="${p.src}#t=0.2" muted playsinline preload="metadata"></video>` : '';
   document.head.insertAdjacentHTML('beforeend', '<style>.tile .th{position:relative;overflow:hidden}.tile .th video,.tile .th img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.tile .th::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 55%,rgba(0,0,0,.55));pointer-events:none}.tile .tt{position:relative;z-index:1;text-shadow:0 1px 6px rgba(0,0,0,.7)}</style>');
+  document.head.insertAdjacentHTML('beforeend', '<style>.pg>div>img,.pg>div>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.pg>div::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 55%,rgba(0,0,0,.55));pointer-events:none}.pg>div>span{z-index:1;text-shadow:0 1px 5px rgba(0,0,0,.7)}</style>'); // pictures fill the tiles on profiles too
   const grid = document.getElementById('grid'); if (!grid) return;
   const slow = () => { const c = navigator.connection; return c && (c.saveData || ['slow-2g', '2g', '3g'].includes(c.effectiveType)); };
   const playing = new Set();
